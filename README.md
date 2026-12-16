@@ -40,3 +40,10 @@ Loss is measured in win probability (lichess curve), per move:
 - `brilliant` — engine-level move that leaves a piece (≥ minor) en prise, still ≥ 50% after
 - `miss` — the opponent just made a mistake/blunder, the mover was ≥ 60% and lost ≥ 5
 - allowing a mate in ≤ 5 from a non-lost position is always a `blunder`; missed mates in ≤ 3 are tagged
+
+## In-browser app
+`app/` is a single-page version that needs no server: paste a PGN, Stockfish 10 (asm.js, from jsdelivr) analyses every position in a Web Worker, the same classification runs in JS, and on claude.ai the page asks Claude (`sample` capability) to write the Russian coach notes and answer questions about any move. Past reviews are kept in the browser's localStorage.
+```bash
+python3 app/build_app.py [examples/fried-liver]   # -> app/index.html (pieces + example game embedded)
+```
+Published as a claude.ai artifact; republish `app/index.html` after changes and keep `capabilities: {sample: {}}` declared.
