@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Chess game review: Stockfish analysis -> analysis.json -> self-contained report.html.
+
+  review.py analyze GAME.pgn OUT_DIR [--depth 20]
+  review.py build OUT_DIR            (uses OUT_DIR/analysis.json + optional OUT_DIR/notes.json)
+"""
+import argparse, shutil, json, math, os, re, statistics, sys
+import chess, chess.engine, chess.pgn, chess.svg
+
+ENGINE = os.environ.get("STOCKFISH") or shutil.which("stockfish") or "/usr/games/stockfish"
+VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+
+
+def winp(cp):
+    return 50 + 50 * (2 / (1 + math.exp(-0.00368208 * cp)) - 1)
+
+
+def move_acc(loss):
+    return max(0.0, min(100.0, 103.1668 * math.exp(-0.04354 * loss) - 3.1669))
+
+
+def score(s):
+    w = s.white()
+    return {"cp": w.score(mate_score=10000), "mate": w.mate()}
+
+
+def npm(board):  # non-pawn material, both sides
+    return sum(VAL[p.piece_type] for p in board.piece_map().values() if p.piece_type not in (chess.PAWN, chess.KING))
+
+
+def is_sacrifice(board_before, move, board_after):
+    """Moved piece (>=3) left en prise: attacked by a cheaper piece, or attacked and undefended."""
+    piece = board_after.piece_at(move.to_square)
+    if not piece or piece.piece_type in (chess.KING, chess.PAWN) or move.promotion:
+        return False
+    v = VAL[piece.piece_type]
+    captured = board_before.piece_at(move.to_square)
+    gain = VAL[captured.piece_type] if captured else 0
+    if gain >= v:
+        return False
+    attackers = board_after.attackers(not piece.color, move.to_square)
+    if not attackers:
+        return False
+    cheapest = min(VAL[board_after.piece_at(s).piece_type] or 99 for s in attackers)
+    defended = bool(board_after.attackers(piece.color, move.to_square))
+    return cheapest < v or not defended
+
+
+def analyze(pgn_path, out_dir, depth):
+    game = chess.pgn.read_game(open(pgn_path, encoding="utf-8"))
+    h = game.headers
+    eng = chess.engine.SimpleEngine.popen_uci(ENGINE)
+    eng.configure({"Threads": os.cpu_count() or 2, "Hash": 512})
+    lim = chess.engine.Limit(depth=depth, time=4)
+
+    board = game.board()
+    book_end = 0
+    plies = []
+    prev_clock = {True: None, False: None}
+    info = eng.analyse(board, lim, multipv=2)
+    for i, node in enumerate(game.mainline(), start=1):
+        mv, turn = node.move, board.turn
+        if re.search(r"\b[A-E]\d\d\b", " ".join(getattr(node, "comments", None) or [getattr(node, "comment", "")])):
+            book_end = i
+        top = info[0]
+        best = top["pv"][0]
+        pv_moves = top["pv"][:8]
+        tmp = board.copy()
+        pv = []
+        for m in pv_moves:
+            pv.append({"san": tmp.san(m), "uci": m.uci()})
+            tmp.push(m)
+            pv[-1]["fen"] = tmp.fen()
+        second = score(info[1]["score"]) if len(info) > 1 else None
+        legal = board.legal_moves.count()
+        before_board = board.copy()
+        rec = {
+            "ply": i, "white": turn, "san": board.san(mv), "uci": mv.uci(),
+            "fen_before": board.fen(), "best_san": board.san(best), "best_uci": best.uci(),
+            "pv": pv, "before": score(top["score"]), "second": second, "legal": legal,
+        }
+        board.push(mv)
+        rec["fen"] = board.fen()
+        rec["check"] = board.is_check()
+        rec["capture"] = before_board.is_capture(mv)
+        rec["mate_now"] = board.is_checkmate()
+        rec["recapture"] = bool(rec["capture"] and before_board.move_stack and before_board.peek().to_square == mv.to_square)
+        if board.is_game_over():
+            rec["after"] = {"cp": 10000 if board.is_checkmate() and turn else (-10000 if board.is_checkmate() else 0), "mate": None}
+            info = None
+        else:
+            info = eng.analyse(board, lim, multipv=2)
+            rec["after"] = score(info[0]["score"])
+        rec["sac"] = is_sacrifice(before_board, mv, board)
+        rec["npm"] = npm(board)
+        clk = node.clock()
+        rec["clock"] = clk
+        rec["spent"] = None
+        if clk is not None and prev_clock[turn] is not None:
+            inc = 0
+            m = re.match(r"\d+\+(\d+)", h.get("TimeControl", ""))
+            if m:
+                inc = int(m.group(1))
+            rec["spent"] = round(max(0, prev_clock[turn] + inc - clk), 1)
+        prev_clock[turn] = clk
+        plies.append(rec)
+        print(f"\r{i} plies", end="", file=sys.stderr, flush=True)
+    eng.quit()
+
+    classify(plies, book_end)
+    summary = summarize(plies)
+    data = {
+        "headers": dict(h), "book_end": book_end, "depth": depth,
+        "engine": "Stockfish", "start_fen": game.board().fen(), "plies": plies, "summary": summary,
+    }
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "analysis.json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    print_summary(data)
+
+
+def classify(plies, book_end):
+    prev = None
+    for r in plies:
+        s = 1 if r["white"] else -1
+        wb, wa = winp(s * r["before"]["cp"]), winp(s * r["after"]["cp"])
+        loss = max(0.0, wb - wa)
+        r["win_before"], r["win_after"], r["loss"] = round(wb, 1), round(wa, 1), round(loss, 2)
+        r["acc"] = round(move_acc(loss), 1)
+        r["cpl"] = max(0, min(1000, s * (r["before"]["cp"] - r["after"]["cp"])))
+        played_best = r["uci"] == r["best_uci"]
+        tags = []
+        if r["ply"] <= book_end and loss < 3:
+            c = "book"
+        elif r["legal"] == 1:
+            c = "forced"
+        elif played_best or loss < 0.3:
+            c = "best"
+        elif loss < 2:
+            c = "excellent"
+        elif loss < 5:
+            c = "good"
+        elif loss < 10:
+            c = "inaccuracy"
+        elif loss < 20:
+            c = "mistake"
+        else:
+            c = "blunder"
+        if c == "best":
+            gap = wb - winp(s * r["second"]["cp"]) if r["second"] else 0
+            if r["sac"] and wa >= 50 and wb < 97 and loss < 2:
+                c = "brilliant"
+            elif gap >= 20 and not r.get("recapture") and (25 < wb < 90 or (prev and prev["cls"] in ("mistake", "blunder") and wb < 99.5)):
+                c = "great"
+        # chance given by opponent and not taken
+        if prev and prev["cls"] in ("mistake", "blunder") and c in ("inaccuracy", "mistake", "blunder") and wb >= 60:
+            c = "miss"
+        bm, am = r["before"]["mate"], r["after"]["mate"]
+        if not r.get("mate_now") and bm is not None and s * bm > 0 and abs(bm) <= 3:
+            if am is None or s * am <= 0 or abs(am) > abs(bm):
+                tags.append(f"missed_mate_{abs(bm)}")
+        mated_before = bm is not None and s * bm < 0
+        if am is not None and s * am < 0 and not mated_before and abs(am) <= 5:
+            tags.append(f"allows_mate_{abs(am)}")
+            if c not in ("forced",):
+                c = "blunder"
+        r["cls"], r["tags"] = c, tags
+        prev = r
+
+
+def phase_of(r, book_end):
+    if r["ply"] <= max(book_end, 16) and r["ply"] <= 24:
+        return "opening"
+    if r["npm"] <= 26:
+        return "endgame"
+    return "middlegame"
+
+
+def summarize(plies):
+    book_end = 0
+    for r in plies:
+        if r["cls"] == "book":
+            book_end = r["ply"]
+    wl = [winp(plies[0]["before"]["cp"])] + [winp(r["after"]["cp"]) for r in plies]
+    n = len(plies)
+    w = max(2, min(8, n // 10))
+    vols = []
+    for i in range(n):
+        win = wl[max(0, i - w + 1): max(0, i - w + 1) + w + 1] if i < w else wl[i - w + 1: i + 2]
+        vols.append(max(0.5, min(12.0, statistics.pstdev(win))))
+    out = {}
+    for side in (True, False):
+        idx = [i for i, r in enumerate(plies) if r["white"] == side]
+        acc = [plies[i]["acc"] for i in idx]
+        ws = [vols[i] for i in idx]
+        if not acc:
+            continue
+        wm = sum(a * b for a, b in zip(acc, ws)) / sum(ws)
+        hm = statistics.harmonic_mean([max(a, 1) for a in acc])
+        counts = {}
+        for i in idx:
+            counts[plies[i]["cls"]] = counts.get(plies[i]["cls"], 0) + 1
+        phases = {}
+        for i in idx:
+            ph = phase_of(plies[i], book_end)
+            plies[i]["phase"] = ph
+            phases.setdefault(ph, []).append(plies[i]["acc"])
+        # accuracy while the game was still undecided (|eval| < 5 before move)
+        live = [plies[i]["acc"] for i in idx if abs(plies[i]["before"]["cp"]) < 500]
+        out["white" if side else "black"] = {
+            "accuracy": round((wm + hm) / 2, 1),
+            "accuracy_live": round(statistics.mean(live), 1) if live else None,
+            "acpl": round(statistics.mean([plies[i]["cpl"] for i in idx])),
+            "counts": counts,
+            "phases": {k: round(statistics.mean(v), 1) for k, v in phases.items()},
+            "think": round(sum(plies[i]["spent"] or 0 for i in idx)),
+        }
+    return out
+
+
+def print_summary(data):
+    s = data["summary"]
+    for side in ("white", "black"):
+        print(side, s[side])
+    for r in data["plies"]:
+        if r["cls"] in ("brilliant", "great", "miss", "inaccuracy", "mistake", "blunder") or r["tags"]:
+            mn = (r["ply"] + 1) // 2
+            dots = "." if r["white"] else "..."
+            print(f'{mn}{dots}{r["san"]:7} {r["cls"]:10} {r["before"]["cp"]/100:+.2f}->{r["after"]["cp"]/100:+.2f} '
+                  f'best {r["best_san"]:6} {" ".join(p["san"] for p in r["pv"][:5])} {r["tags"]}')
+
+
+def reclass(out_dir):
+    p = os.path.join(out_dir, "analysis.json")
+    data = json.load(open(p, encoding="utf-8"))
+    board = chess.Board(data["start_fen"])
+    for r in data["plies"]:
+        mv = chess.Move.from_uci(r["uci"])
+        r["recapture"] = bool(board.is_capture(mv) and board.move_stack and board.peek().to_square == mv.to_square)
+        board.push(mv)
+        r["mate_now"] = board.is_checkmate()
+    classify(data["plies"], data["book_end"])
+    data["summary"] = summarize(data["plies"])
+    json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False)
+    print_summary(data)
+
+
+def build(out_dir):
+    data = json.load(open(os.path.join(out_dir, "analysis.json"), encoding="utf-8"))
+    notes_path = os.path.join(out_dir, "notes.json")
+    notes = json.load(open(notes_path, encoding="utf-8")) if os.path.exists(notes_path) else {}
+    tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "template.html"), encoding="utf-8").read()
+    pieces = {k: v for k, v in chess.svg.PIECES.items()}
+    h = data["headers"]
+    title = f'{h.get("White","?")} — {h.get("Black","?")}, {h.get("Date","").replace(".", "-")}'
+    payload = json.dumps({"data": data, "notes": notes, "pieces": pieces}, ensure_ascii=False).replace("</", "<\\/")
+    html = tpl.replace("__TITLE__", title.replace("&", "&amp;").replace("<", "&lt;")).replace("__PAYLOAD__", payload)
+    path = os.path.join(out_dir, "report.html")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(path, f"{len(html)//1024} KB")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("analyze"); a.add_argument("pgn"); a.add_argument("out"); a.add_argument("--depth", type=int, default=20)
+    b = sub.add_parser("build"); b.add_argument("out")
+    c = sub.add_parser("reclass"); c.add_argument("out")
+    args = ap.parse_args()
+    if args.cmd == "analyze":
+        analyze(args.pgn, args.out, args.depth)
+    elif args.cmd == "reclass":
+        reclass(args.out)
+    else:
+        build(args.out)

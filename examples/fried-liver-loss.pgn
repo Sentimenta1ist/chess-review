@@ -1,0 +1,24 @@
+[Event "rated blitz game"]
+[Site "https://lichess.org/game/eJmtmf4I"]
+[Date "2026.12.15"]
+[Round "-"]
+[White "dexter966"]
+[Black "sentimentalist"]
+[Result "1-0"]
+[GameId "eJmtmf4I"]
+[UTCDate "2026.12.15"]
+[UTCTime "23:59:53"]
+[WhiteElo "847"]
+[BlackElo "914"]
+[WhiteRatingDiff "+6"]
+[BlackRatingDiff "-39"]
+[Variant "Standard"]
+[TimeControl "300+3"]
+[ECO "C57"]
+[Opening "Italian Game: Two Knights Defense, Fried Liver Attack"]
+[Termination "Normal"]
+[Annotator "lichess.org"]
+
+1. e4 { [%eval 0.18] [%clk 0:05:00] } 1... e5 { [%eval 0.22] [%clk 0:05:00] } 2. Nf3 { [%eval 0.18] [%clk 0:05:02] } 2... Nc6 { [%eval 0.22] [%clk 0:05:01] } 3. Bc4 { [%eval 0.07] [%clk 0:05:04] } 3... Nf6 { [%eval 0.22] [%clk 0:05:01] } 4. Ng5 { [%eval 0.19] [%clk 0:05:06] } 4... d5 { [%eval 0.0] [%clk 0:04:52] } 5. exd5 { [%eval 0.0] [%clk 0:05:09] } 5... Nxd5?! { (0.00 → 0.67) Inaccuracy. Na5 was best. } { [%eval 0.67] [%clk 0:04:53] } (5... Na5 6. Bb5+ c6 7. dxc6 bxc6 8. Bd3 Nd5 9. h4 h6 10. Qh5) 6. Nxf7 { [%eval 0.88] [%clk 0:05:11] } { C57 Italian Game: Two Knights Defense, Fried Liver Attack } 6... Kxf7 { [%eval 0.87] [%clk 0:04:53] } 7. Qf3+ { [%eval 0.86] [%clk 0:05:12] } 7... Ke6 { [%eval 0.59] [%clk 0:04:51] } 8. Nc3 { [%eval 0.71] [%clk 0:05:09] } 8... b5?? { (0.71 → 10.59) Blunder. Nb4 was best. } { [%eval 10.59] [%clk 0:04:45] } (8... Nb4 9. O-O c6 10. d4 Qf6 11. Qd1 Ke7 12. Re1 h6 13. Ne4 Qg6 14. a3) 9. Bxd5+ { [%eval 10.26] [%clk 0:05:11] } 9... Kd6 { [%eval 10.27] [%clk 0:04:44] } 10. Nxb5+ { [%eval 9.46] [%clk 0:05:09] } 10... Ke7? { (9.46 → Mate in 1) Checkmate is now unavoidable. Kc5 was best. } { [%eval #1] [%clk 0:04:42] } (10... Kc5 11. Bxc6 Bg4 12. b4+ Kb6 13. Qe4 Bf5 14. Qc4 Bd7 15. Bxa8 Bxb5 16. Qe6+) 11. Qf7# { [%eval #0] [%clk 0:05:07] } { White wins by checkmate. } 1-0
+
+
