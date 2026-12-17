@@ -5,7 +5,8 @@
   review.py build OUT_DIR            (uses OUT_DIR/analysis.json + optional OUT_DIR/notes.json)
 """
 import argparse, shutil, json, math, os, re, statistics, sys
-import base64
+import base64, threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import chess, chess.engine, chess.pgn, chess.svg
 
 ENGINE = os.environ.get("STOCKFISH") or shutil.which("stockfish") or "/usr/games/stockfish"
@@ -47,20 +48,87 @@ def is_sacrifice(board_before, move, board_after):
     return cheapest < v or not defended
 
 
-def analyze(pgn_path, out_dir, depth):
+DECIDED_CP = 500   # |eval| above this (or a mate score) = the game is decided, a quick depth is enough
+SWING = 10         # win-% change between neighbouring positions that counts as a turning point
+
+
+def decided(sc):
+    return sc["mate"] is not None or abs(sc["cp"]) > DECIDED_CP
+
+
+def analyze(pgn_path, out_dir, depth, quick=10):
+    """Two passes: every position at `quick` depth, then `depth` only where it matters
+    (the game is not decided yet, or the eval swings around this position)."""
+    m = re.match(r"(?:https?://)?(?:www\.)?lichess\.org/(?:game/export/)?([A-Za-z0-9]{8})", pgn_path)
+    if m and not os.path.exists(pgn_path):
+        import urllib.request
+        req = urllib.request.Request(f"https://lichess.org/game/export/{m.group(1)}?clocks=true&evals=false&literate=false",
+                                     headers={"Accept": "application/x-chess-pgn", "User-Agent": "chess-review"})
+        pgn_text = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+        os.makedirs(out_dir, exist_ok=True)
+        pgn_path = os.path.join(out_dir, "game.pgn")
+        open(pgn_path, "w", encoding="utf-8").write(pgn_text)
     game = chess.pgn.read_game(open(pgn_path, encoding="utf-8"))
     h = game.headers
-    eng = chess.engine.SimpleEngine.popen_uci(ENGINE)
-    eng.configure({"Threads": os.cpu_count() or 2, "Hash": 512})
-    lim = chess.engine.Limit(depth=depth, time=4)
+
+    nodes = list(game.mainline())
+    boards = [game.board()]
+    for node in nodes:
+        b = boards[-1].copy()
+        b.push(node.move)
+        boards.append(b)
+    infos, used = [None] * len(boards), [0] * len(boards)
+
+    # positions are independent: a pool of small engines (2 threads each) beats one engine on all cores
+    # at these short depths, where search threads mostly get in each other's way
+    workers = max(1, (os.cpu_count() or 2) // 2)
+    local = threading.local()
+    engines = []
+    lock = threading.Lock()
+
+    def engine():
+        if not hasattr(local, "eng"):
+            e = chess.engine.SimpleEngine.popen_uci(ENGINE)
+            e.configure({"Threads": 2, "Hash": 128})
+            local.eng = e
+            with lock:
+                engines.append(e)
+        return local.eng
+
+    def run(k, d):
+        if boards[k].is_game_over():
+            return
+        infos[k] = engine().analyse(boards[k], chess.engine.Limit(depth=d, time=4), multipv=2)
+        used[k] = d
+
+    def run_all(ks, d, label):
+        done = 0
+        with ThreadPoolExecutor(workers) as pool:
+            for _ in as_completed([pool.submit(run, k, d) for k in ks]):
+                done += 1
+                print(f"\r{label} {done}/{len(ks)}   ", end="", file=sys.stderr, flush=True)
+
+    run_all(range(len(boards)), quick, "quick")
+    sc = [score(i[0]["score"]) if i else None for i in infos]
+    wpw = [winp(x["cp"]) if x else None for x in sc]
+    deep = []
+    for k in range(len(boards)):
+        if not infos[k]:
+            continue
+        swing = any(0 <= j < len(boards) and wpw[j] is not None and abs(wpw[j] - wpw[k]) >= SWING for j in (k - 1, k + 1))
+        if not decided(sc[k]) or swing:
+            deep.append(k)
+    run_all(deep, depth, "deep")
+    for e in engines:
+        e.quit()
 
     board = game.board()
     book_end = 0
     plies = []
     prev_clock = {True: None, False: None}
-    info = eng.analyse(board, lim, multipv=2)
-    for i, node in enumerate(game.mainline(), start=1):
+    for i, node in enumerate(nodes, start=1):
         mv, turn = node.move, board.turn
+        info = infos[i - 1]
         if re.search(r"\b[A-E]\d\d\b", " ".join(getattr(node, "comments", None) or [getattr(node, "comment", "")])):
             book_end = i
         top = info[0]
@@ -78,7 +146,7 @@ def analyze(pgn_path, out_dir, depth):
         rec = {
             "ply": i, "white": turn, "san": board.san(mv), "uci": mv.uci(),
             "fen_before": board.fen(), "best_san": board.san(best), "best_uci": best.uci(),
-            "pv": pv, "before": score(top["score"]), "second": second, "legal": legal,
+            "pv": pv, "before": score(top["score"]), "second": second, "legal": legal, "depth": used[i - 1],
         }
         board.push(mv)
         rec["fen"] = board.fen()
@@ -88,10 +156,8 @@ def analyze(pgn_path, out_dir, depth):
         rec["recapture"] = bool(rec["capture"] and before_board.move_stack and before_board.peek().to_square == mv.to_square)
         if board.is_game_over():
             rec["after"] = {"cp": 10000 if board.is_checkmate() and turn else (-10000 if board.is_checkmate() else 0), "mate": None}
-            info = None
         else:
-            info = eng.analyse(board, lim, multipv=2)
-            rec["after"] = score(info[0]["score"])
+            rec["after"] = score(infos[i][0]["score"])
         rec["sac"] = is_sacrifice(before_board, mv, board)
         rec["npm"] = npm(board)
         clk = node.clock()
@@ -105,13 +171,12 @@ def analyze(pgn_path, out_dir, depth):
             rec["spent"] = round(max(0, prev_clock[turn] + inc - clk), 1)
         prev_clock[turn] = clk
         plies.append(rec)
-        print(f"\r{i} plies", end="", file=sys.stderr, flush=True)
-    eng.quit()
+    print(file=sys.stderr)
 
     classify(plies, book_end)
     summary = summarize(plies)
     data = {
-        "headers": dict(h), "book_end": book_end, "depth": depth,
+        "headers": dict(h), "book_end": book_end, "depth": f"{quick}/{depth}", "deep_positions": len(deep),
         "engine": "Stockfish", "start_fen": game.board().fen(), "plies": plies, "summary": summary,
     }
     os.makedirs(out_dir, exist_ok=True)
@@ -161,7 +226,8 @@ def classify(plies, book_end):
             if am is None or s * am <= 0 or abs(am) > abs(bm):
                 tags.append(f"missed_mate_{abs(bm)}")
         mated_before = bm is not None and s * bm < 0
-        if am is not None and s * am < 0 and not mated_before and abs(am) <= 5:
+        # an already lost side (mated or under 5% before the move) does not "blunder" into mate
+        if am is not None and s * am < 0 and not mated_before and wb >= 5 and abs(am) <= 5:
             tags.append(f"allows_mate_{abs(am)}")
             if c not in ("forced",):
                 c = "blunder"
@@ -223,12 +289,21 @@ def print_summary(data):
     s = data["summary"]
     for side in ("white", "black"):
         print(side, s[side])
+    skipped = 0
     for r in data["plies"]:
         if r["cls"] in ("brilliant", "great", "miss", "inaccuracy", "mistake", "blunder") or r["tags"]:
+            # both before and after decided for the same side: nothing to learn, leave it out
+            if decided(r["before"]) and decided(r["after"]) and (r["before"]["cp"] > 0) == (r["after"]["cp"] > 0):
+                skipped += 1
+                continue
             mn = (r["ply"] + 1) // 2
             dots = "." if r["white"] else "..."
             print(f'{mn}{dots}{r["san"]:7} {r["cls"]:10} {r["before"]["cp"]/100:+.2f}->{r["after"]["cp"]/100:+.2f} '
                   f'best {r["best_san"]:6} {" ".join(p["san"] for p in r["pv"][:5])} {r["tags"]}')
+    if skipped:
+        print(f"({skipped} marked moves in already decided positions left out)")
+    if "deep_positions" in data:
+        print(f'depth {data["depth"]}, deep positions: {data["deep_positions"]}')
 
 
 def reclass(out_dir):
@@ -271,12 +346,12 @@ def build(out_dir):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("analyze"); a.add_argument("pgn"); a.add_argument("out"); a.add_argument("--depth", type=int, default=20)
+    a = sub.add_parser("analyze"); a.add_argument("pgn"); a.add_argument("out"); a.add_argument("--depth", type=int, default=16); a.add_argument("--quick", type=int, default=10)
     b = sub.add_parser("build"); b.add_argument("out")
     c = sub.add_parser("reclass"); c.add_argument("out")
     args = ap.parse_args()
     if args.cmd == "analyze":
-        analyze(args.pgn, args.out, args.depth)
+        analyze(args.pgn, args.out, args.depth, args.quick)
     elif args.cmd == "reclass":
         reclass(args.out)
     else:

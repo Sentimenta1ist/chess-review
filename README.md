@@ -11,7 +11,7 @@ The engine is taken from `$STOCKFISH`, then `stockfish` on PATH, then `/usr/game
 
 ## Usage
 ```bash
-python3 review.py analyze game.pgn out/<game> --depth 20   # engine pass -> out/<game>/analysis.json
+python3 review.py analyze <game.pgn or lichess URL> out/<game>   # engine pass -> out/<game>/analysis.json
 # write out/<game>/notes.json (optional, see below)
 python3 review.py build out/<game>                          # -> out/<game>/report.html
 python3 review.py reclass out/<game>                        # re-run classification without the engine
@@ -50,3 +50,6 @@ Published as a claude.ai artifact; republish `app/index.html` after changes and 
 
 ## Credits
 Pieces: lichess "merida" set by Armando Hernandez Marroquin, GPLv2+. Board texture: lichess "metal" board by the lila authors, AGPLv3+ (github.com/lichess-org/lila, COPYING.md). Both live in `assets/` and are embedded into `report.html`.
+
+## Engine passes
+Every position is searched at `--quick` depth (10) first; positions where the game is not decided yet (|eval| ≤ 5 pawns, no mate) or where the win chance swings by ≥ 10 points against a neighbour are searched again at `--depth` (16). Positions are independent, so a pool of Stockfish processes with 2 threads each (cores / 2 of them) works through them in parallel: a 54-move game takes ~5 s on a 14-core Mac. Marked moves inside already decided positions are left out of the printed summary, and a side that is already lost does not get a "blunder" for allowing mate.
