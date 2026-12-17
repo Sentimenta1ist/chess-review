@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#161512;--panel:#262421;--panel2:#302e2c;--panel3:#3a3835;--line:#404040;--ink:#bababa;--ink2:#e0e0e0;--mute:#8a8a8a;
---light:#d6d6d6;--dark:#9a9a9a;--hl:rgba(155,199,0,.41);--sel:#3692e7;--acc:#629924;
+--light:#a9a9a9;--dark:#7d7d7d;--hl:rgba(155,199,0,.41);--sel:#3692e7;--acc:#629924;
 --brilliant:#168226;--great:#22ac38;--best:#629924;--excellent:#7fa650;--good:#8aa575;--book:#a88865;--forced:#8a8a8a;
 --inaccuracy:#56b4e9;--mistake:#e69f00;--blunder:#df5353;--miss:#e16fa6}
 *{box-sizing:border-box;min-width:0}
@@ -54,11 +54,11 @@ svg.board{width:100%;height:auto;display:block;user-select:none;touch-action:man
 .mv.on .ev{color:#dbe9f7}
 .mv.on span[style]{color:#fff!important}
 .mv.dots{color:var(--mute);cursor:default}.mv.dots:hover{background:none}
-.cm{border-left:3px solid var(--mute);margin:2px 0 4px;padding:6px 10px 8px;background:#1f1d1b;font-size:13px;color:var(--ink)}
+.cm{padding:4px 12px 8px 54px;font-size:13px;color:var(--mute)}
 .cm .h{font-weight:700}
-.cm p{margin:4px 0 6px;color:#cfcfcf;line-height:1.5}
+.cm p{margin:2px 0 6px;color:var(--mute);line-height:1.5}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
-.chip{border:1px solid var(--line);background:var(--panel2);border-radius:3px;padding:1px 6px;font-size:13px;cursor:pointer;color:var(--ink2)}
+.chip{border:1px solid var(--line);background:none;border-radius:3px;padding:1px 6px;font-size:13px;cursor:pointer;color:var(--ink2)}
 .chip:hover{background:#2c4f6e}
 .chip.on{background:var(--sel);border-color:var(--sel);color:#fff}
 .intro{padding:10px 12px;font-size:13px;color:#cfcfcf;border-bottom:1px solid var(--line);background:#1f1d1b}
@@ -179,11 +179,11 @@ function drawBoard(fen,last,cls,bestUci,extraArrow){
   const pos=parseFen(fen);let s=DEFS;
   for(let r=0;r<8;r++)for(let f=0;f<8;f++){const name=String.fromCharCode(97+f)+(r+1);const [x,y]=xy(name);
     s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${(f+r)%2?'var(--light)':'var(--dark)'}"/>`;}
-  s+=`<rect width="800" height="800" filter="url(#brush)" opacity=".55" style="mix-blend-mode:multiply" pointer-events="none"/>`;
+  s+=`<rect width="800" height="800" filter="url(#brush)" opacity=".35" style="mix-blend-mode:multiply" pointer-events="none"/>`;
   if(last){for(const q of [last.slice(0,2),last.slice(2,4)]){const [x,y]=xy(q);s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="var(--hl)"/>`}}
   for(let i=0;i<8;i++){const fx=flip?7-i:i,ry=flip?i:7-i;
-    s+=`<text x="${i*100+94}" y="795" font-size="15" font-weight="700" text-anchor="end" style="fill:${(i+(flip?1:0))%2?'#6d6d6d':'#ececec'}">${String.fromCharCode(97+fx)}</text>`;
-    s+=`<text x="794" y="${i*100+17}" font-size="15" font-weight="700" text-anchor="end" style="fill:${(i+(flip?1:0))%2?'#6d6d6d':'#ececec'}">${ry+1}</text>`}
+    s+=`<text x="${i*100+94}" y="795" font-size="15" font-weight="700" text-anchor="end" style="fill:${(i+(flip?1:0))%2?'#5a5a5a':'#c8c8c8'}">${String.fromCharCode(97+fx)}</text>`;
+    s+=`<text x="794" y="${i*100+17}" font-size="15" font-weight="700" text-anchor="end" style="fill:${(i+(flip?1:0))%2?'#5a5a5a':'#c8c8c8'}">${ry+1}</text>`}
   for(const [q,p] of Object.entries(pos)){const [x,y]=xy(q);s+=`<g transform="translate(${x+5},${y+5}) scale(2)">${PIECES[p]}</g>`}
   if(bestUci)s+=arrow(bestUci.slice(0,2),bestUci.slice(2,4),'ahG','#15781b');
   if(extraArrow)s+=arrow(extraArrow.slice(0,2),extraArrow.slice(2,4),'ahO','#003088');
@@ -216,7 +216,7 @@ function block(r){const c=r.cls,txt=comment(r),better=r.uci!==r.best_uci&&!['boo
   const tags=r.tags.map(t=>t.startsWith('missed_mate')?`был мат в ${t.split('_')[2]}`:t.startsWith('allows_mate')?`допускает мат в ${t.split('_')[2]}`:null).filter(Boolean);
   const head=marked?`<span class="h" style="color:var(--${c})">${LBL[c]}.</span>${better?` Лучше было ${fig(r.best_san)}.`:''}${tags.length?' '+esc(tags.join(', '))+'.':''}`:'';
   const chips=better?`<div class="chips">${r.pv.map((p,i)=>`<button class="chip" data-p="${r.ply}" data-i="${i}">${pvNo(r,i)}${fig(p.san)}</button>`).join('')}</div>`:'';
-  return `<div class="cm" style="border-left-color:${marked?`var(--${c})`:'var(--mute)'}">${head}${txt?`<p>${esc(txt)}</p>`:''}${chips}</div>`}
+  return `<div class="cm">${head}${txt?`<p>${esc(txt)}</p>`:''}${chips}</div>`}
 const mvBox=document.getElementById('moves');
 function cell(r){if(!r)return '<span></span>';const g=MARK.includes(r.cls)&&r.cls!=='miss'?`<span class="gl">${CLS[r.cls][0]}</span>`:'';
   const col=MARK.includes(r.cls)?` style="color:var(--${r.cls})"`:'';
