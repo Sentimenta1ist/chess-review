@@ -1,6 +1,6 @@
 # chess-review
 
-Game review for lichess PGNs in the style of chess.com Game Review: Stockfish evaluates every move, moves get quality badges (brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss, blunder), each side gets an accuracy score (lichess formula) and ACPL, and the result is a single self-contained `report.html` with a board, eval bar, eval graph, move list, key moments and coach comments.
+Game review for lichess PGNs in the style of chess.com Game Review: Stockfish evaluates every move, moves get quality badges (brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss, blunder), each side gets an accuracy score (lichess formula) and ACPL, and the result is a single self-contained `report.html` with a chess.com-style report: a game overview (coach verdict, accuracy, move-quality counts, key moments, summary) and a move-by-move review (coach bubble, best line, jump between key moments) beside a lichess "metal" board with "merida" pieces.
 
 ## Setup
 ```bash
@@ -47,3 +47,6 @@ Loss is measured in win probability (lichess curve), per move:
 python3 app/build_app.py [examples/fried-liver]   # -> app/index.html (pieces + example game embedded)
 ```
 Published as a claude.ai artifact; republish `app/index.html` after changes and keep `capabilities: {sample: {}}` declared.
+
+## Credits
+Pieces: lichess "merida" set by Armando Hernandez Marroquin, GPLv2+. Board texture: lichess "metal" board by the lila authors, AGPLv3+ (github.com/lichess-org/lila, COPYING.md). Both live in `assets/` and are embedded into `report.html`.

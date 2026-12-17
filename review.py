@@ -5,6 +5,7 @@
   review.py build OUT_DIR            (uses OUT_DIR/analysis.json + optional OUT_DIR/notes.json)
 """
 import argparse, shutil, json, math, os, re, statistics, sys
+import base64
 import chess, chess.engine, chess.pgn, chess.svg
 
 ENGINE = os.environ.get("STOCKFISH") or shutil.which("stockfish") or "/usr/games/stockfish"
@@ -250,10 +251,16 @@ def build(out_dir):
     notes_path = os.path.join(out_dir, "notes.json")
     notes = json.load(open(notes_path, encoding="utf-8")) if os.path.exists(notes_path) else {}
     tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "template.html"), encoding="utf-8").read()
-    pieces = {k: v for k, v in chess.svg.PIECES.items()}
+    here = os.path.dirname(os.path.abspath(__file__))
+    # lichess "merida" pieces and "metal" board (see README, Credits), embedded as data URIs
+    pieces = {}
+    for k in "KQRBNPkqrbnp":
+        svg = open(os.path.join(here, "assets", "merida", ("w" if k.isupper() else "b") + k.upper() + ".svg"), "rb").read()
+        pieces[k] = "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+    board = "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(here, "assets", "board", "metal.jpg"), "rb").read()).decode()
     h = data["headers"]
     title = f'{h.get("White","?")} — {h.get("Black","?")}, {h.get("Date","").replace(".", "-")}'
-    payload = json.dumps({"data": data, "notes": notes, "pieces": pieces}, ensure_ascii=False).replace("</", "<\\/")
+    payload = json.dumps({"data": data, "notes": notes, "pieces": pieces, "board": board}, ensure_ascii=False).replace("</", "<\\/")
     html = tpl.replace("__TITLE__", title.replace("&", "&amp;").replace("<", "&lt;")).replace("__PAYLOAD__", payload)
     path = os.path.join(out_dir, "report.html")
     with open(path, "w", encoding="utf-8") as f:
