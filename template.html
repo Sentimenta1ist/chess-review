@@ -3,87 +3,97 @@
 <head>
 <meta charset="utf-8">
 <title>__TITLE__</title>
-<meta name="claude:search" content="Разбор шахматной партии движком Stockfish: доска с ходами, шкала оценки, график преимущества, точность игроков и значки качества каждого хода — от блестящего до зевка. Похоже на обзор партии на шахматных сайтах, с комментариями тренера к ключевым моментам.">
+<meta name="claude:search" content="Разбор шахматной партии движком Stockfish в стиле анализа lichess: серая доска, шкала оценки, таблица ходов с оценками, блоки с ошибками и линиями движка под ходами, график преимущества, точность игроков и комментарии тренера к ключевым моментам.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#1c1b19;--panel:#262421;--panel2:#2f2c28;--line:#3a3631;--ink:#ece8e1;--mute:#a39d93;
---light:#ecdab9;--dark:#ae8a68;--hl:rgba(255,214,79,.5);--acc:#81b64c;
---brilliant:#1fb4b0;--great:#5b8fd6;--best:#7fb041;--excellent:#98bc4b;--good:#77a58a;--book:#a8865e;--forced:#8f8a84;
---inaccuracy:#f2c230;--mistake:#f39a3c;--blunder:#e3412f;--miss:#ef6b5c}
+:root{color-scheme:dark;--bg:#161512;--panel:#262421;--panel2:#302e2c;--panel3:#3a3835;--line:#404040;--ink:#bababa;--ink2:#e0e0e0;--mute:#8a8a8a;
+--light:#d6d6d6;--dark:#9a9a9a;--hl:rgba(155,199,0,.41);--sel:#3692e7;--acc:#629924;
+--brilliant:#168226;--great:#22ac38;--best:#629924;--excellent:#7fa650;--good:#8aa575;--book:#a88865;--forced:#8a8a8a;
+--inaccuracy:#56b4e9;--mistake:#e69f00;--blunder:#df5353;--miss:#e16fa6}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Noto Sans",system-ui,sans-serif;overflow-x:clip}
+body{background:linear-gradient(to bottom,#2e2a24,var(--bg) 116px) no-repeat}
 button{font:inherit;color:inherit}
-.wrap{max-width:1240px;margin:0 auto;padding:16px max(16px,3vw) 48px}
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin:4px 0 14px}
-h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:800}
-.sub{color:var(--mute);font-size:14px}
-.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:18px;align-items:start}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
-.boardcol{display:flex;flex-direction:column;gap:8px}
-.plr{display:flex;align-items:center;gap:10px;font-weight:700}
-.plr .clk{margin-left:auto;font-variant-numeric:tabular-nums;background:var(--panel);padding:2px 10px;border-radius:6px;color:var(--mute)}
+.wrap{max-width:1280px;margin:0 auto;padding:14px max(12px,2vw) 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:2px 0 12px}
+h1{font-size:clamp(19px,2.4vw,24px);line-height:1.2;margin:0;font-weight:500;color:var(--ink2)}
+.sub{color:var(--mute);font-size:13px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 12px minmax(300px,440px);gap:6px;align-items:stretch}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.evalbar{display:none}}
+.boardcol{display:flex;flex-direction:column;gap:6px}
+.plr{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--ink2);padding:0 2px}
+.plr .clk{margin-left:auto;font-variant-numeric:tabular-nums;font-size:15px;background:var(--panel);padding:2px 10px;border-radius:3px;color:var(--ink)}
 .plr .el{color:var(--mute);font-weight:400}
-.dot{width:14px;height:14px;border-radius:3px;border:1px solid #777}
-.bwrap{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px}
-.evalbar{position:relative;border-radius:4px;overflow:hidden;background:#3b3835}
-.evalbar .w{position:absolute;left:0;right:0;bottom:0;background:#f4f1ea;transition:height .35s}
-.evalbar span{position:absolute;left:0;right:0;text-align:center;font-size:11px;font-weight:800;padding:3px 0}
-.evalbar .top{top:0;color:#f4f1ea}.evalbar .bot{bottom:0;color:#222}
-svg.board{width:100%;height:auto;display:block;border-radius:4px;user-select:none;touch-action:manipulation}
-.ctrl{display:flex;gap:6px}
-.ctrl button{flex:1;min-height:44px;border:0;border-radius:8px;background:var(--panel2);cursor:pointer;font-size:18px;font-weight:800}
-.ctrl button:hover{background:var(--line)}
-.ctrl button:focus-visible,.mv:focus-visible,.km:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.side{display:flex;flex-direction:column;gap:12px}
-.card{background:var(--panel);border-radius:12px;padding:14px}
-.card h2{font-size:15px;margin:0 0 10px;font-weight:800}
+.dot{width:12px;height:12px;border-radius:50%;border:1px solid #888}
+svg.board{width:100%;height:auto;display:block;user-select:none;touch-action:manipulation;box-shadow:0 2px 12px rgba(0,0,0,.6)}
+.evalbar{position:relative;overflow:hidden;background:#555;border-radius:1px;box-shadow:0 0 0 1px #000 inset}
+.evalbar .w{position:absolute;left:0;right:0;bottom:0;background:#fff;transition:height .35s}
+.evalbar .mid{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#d85000;opacity:.9}
+.evalbar .tick{position:absolute;left:0;right:0;height:1px;background:rgba(0,0,0,.35)}
+.side{display:flex;flex-direction:column;background:var(--panel);border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.4);overflow:hidden;height:70vh;min-height:420px}
+@media(min-width:901px){.side{height:0;min-height:100%}}
+.ceval{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--panel2);border-bottom:1px solid var(--line);border-top:3px solid var(--acc)}
+.ceval .sw{width:34px;height:18px;border-radius:9px;background:var(--acc);position:relative;flex:none}
+.ceval .sw::after{content:"✓";position:absolute;right:2px;top:1px;width:16px;height:16px;border-radius:50%;background:#fff;color:var(--acc);font-size:11px;font-weight:700;text-align:center;line-height:16px}
+.ceval .big{font-size:22px;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums;min-width:62px}
+.ceval .eng{font-size:12px;color:var(--mute);line-height:1.3}
+.ceval .eng b{color:var(--acc);font-weight:500}
+.pvline{padding:5px 12px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.pvline b{display:inline-block;min-width:44px;color:var(--ink2)}
+.moves{flex:1;overflow:auto;font-size:15px;scrollbar-width:thin}
+.mrow{display:grid;grid-template-columns:44px 1fr 1fr}
+.mrow .no{background:var(--panel2);color:var(--mute);text-align:center;padding:4px 0;font-size:14px;border-right:1px solid var(--line)}
+.mv{display:flex;align-items:center;gap:4px;padding:4px 10px;cursor:pointer;border:0;background:none;text-align:left;color:var(--ink2);font-weight:400;width:100%}
+.mv:hover{background:#2c4f6e;color:#fff}
+.mv.on{background:var(--sel);color:#fff;font-weight:700}
+.mv .gl{font-weight:700}
+.fg{font-family:"DejaVu Sans","Segoe UI Symbol","Apple Symbols",sans-serif;font-size:1.25em;line-height:1;vertical-align:-1px}
+.mv .ev{margin-left:auto;color:var(--mute);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.mv.on .ev{color:#dbe9f7}
+.mv.on span[style]{color:#fff!important}
+.mv.dots{color:var(--mute);cursor:default}.mv.dots:hover{background:none}
+.cm{border-left:3px solid var(--mute);margin:2px 0 4px;padding:6px 10px 8px;background:#1f1d1b;font-size:13px;color:var(--ink)}
+.cm .h{font-weight:700}
+.cm p{margin:4px 0 6px;color:#cfcfcf;line-height:1.5}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{border:1px solid var(--line);background:var(--panel2);border-radius:3px;padding:1px 6px;font-size:13px;cursor:pointer;color:var(--ink2)}
+.chip:hover{background:#2c4f6e}
+.chip.on{background:var(--sel);border-color:var(--sel);color:#fff}
+.intro{padding:10px 12px;font-size:13px;color:#cfcfcf;border-bottom:1px solid var(--line);background:#1f1d1b}
+.ctrl{display:flex;border-top:1px solid var(--line);background:var(--panel2)}
+.ctrl button{flex:1;min-height:44px;border:0;background:none;cursor:pointer;font-size:20px;color:var(--ink)}
+.ctrl button:hover{background:var(--panel3);color:#fff}
+.ctrl button:focus-visible,.mv:focus-visible,.km:focus-visible,.chip:focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:3px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:500;color:var(--ink2)}
+.graphwrap{margin-top:14px;padding:10px 10px 6px}
+svg.graph{width:100%;height:150px;display:block;cursor:pointer}
 .acc{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center}
-.acc .n{font-size:34px;font-weight:800;line-height:1}
-.acc .lb{color:var(--mute);font-size:13px}
-.acc .pill{border-radius:10px;padding:10px 4px}
-.acc .wpill{background:#f4f1ea;color:#1c1b19}.acc .bpill{background:#141312;color:#f4f1ea;border:1px solid var(--line)}
-.acc .wpill .lb{color:#5c574f}
-table.cnt{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+.acc .n{font-size:30px;font-weight:700;line-height:1}
+.acc .lb{color:var(--mute);font-size:12px}
+.acc .pill{border-radius:3px;padding:10px 4px}
+.acc .wpill{background:#e8e8e8;color:#161512}.acc .bpill{background:#111;color:#e8e8e8;border:1px solid var(--line)}
+.acc .wpill .lb{color:#555}
+table.cnt{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
 table.cnt td{padding:3px 4px;text-align:center}
 table.cnt td.nm{text-align:left;display:flex;align-items:center;gap:8px;color:var(--mute)}
 table.cnt tr.zero td{opacity:.35}
-.cntv{font-weight:800}
-.ico{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:800;color:#fff;flex:none;line-height:1}
-.phases{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 10px;margin-top:12px;font-size:14px;align-items:center}
-.phases .h{color:var(--mute);font-size:13px}
-.ph{display:flex;align-items:center;gap:6px;font-weight:700}
-.coach{min-height:150px}
-.ch{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
-.ch .ico{width:28px;height:28px;font-size:14px}
-.ch .ev{margin-left:auto;background:var(--panel2);border-radius:6px;padding:2px 8px;font-size:14px;font-variant-numeric:tabular-nums}
-.ct{margin:8px 0 0;color:#d9d4cb}
-.bestline{margin-top:10px;font-size:14px;color:var(--mute)}
-.bestline b{color:var(--ink)}
-.lnbtn{margin-top:8px;border:0;background:var(--panel2);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:700}
-.lnbtn:hover{background:var(--line)}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.tag{font-size:12px;border-radius:20px;padding:2px 9px;background:#4a2622;color:#ffb3a8}
-.moves{max-height:330px;overflow:auto;display:grid;grid-template-columns:34px 1fr 1fr;font-size:14px}
-.moves .no{color:var(--mute);padding:5px 4px;text-align:right}
-.mv{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;cursor:pointer;border:0;background:none;text-align:left;font-weight:600}
-.mv:hover{background:var(--panel2)}
-.mv.on{background:#4a6a2c}
-.mv .ico{width:16px;height:16px;font-size:9px}
-.mv .sp{margin-left:auto;color:var(--mute);font-weight:400;font-size:12px}
-.graphwrap{background:var(--panel);border-radius:12px;padding:12px 12px 6px;margin-top:18px}
-.graphwrap h2{font-size:15px;margin:0 0 6px;font-weight:800}
-svg.graph{width:100%;height:150px;display:block;cursor:pointer}
-.lower{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-top:18px}
-@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
-.km{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:10px;border-radius:10px;cursor:pointer;border:0;background:none;text-align:left;width:100%}
+.cntv{font-weight:700;color:var(--ink2)}
+.ico{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:10px;font-weight:700;color:#fff;flex:none;line-height:1}
+.phases{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 10px;margin-top:12px;font-size:13px;align-items:center}
+.phases .h{color:var(--mute);font-size:12px}
+.ph{display:flex;align-items:center;gap:6px;font-weight:500}
+.km{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:8px;border-radius:3px;cursor:pointer;border:0;background:none;text-align:left;width:100%}
 .km:hover{background:var(--panel2)}
-.km .ico{width:26px;height:26px;font-size:12px;grid-row:span 2}
-.km b{font-size:15px}.km span{color:#cfc9bf;font-size:14px}
+.km .ico{width:24px;height:24px;font-size:11px;grid-row:span 2}
+.km b{font-size:14px;font-weight:500;color:var(--ink2)}.km span{color:#bdbdbd;font-size:13px}
 ul.ls{margin:0;padding-left:18px}ul.ls li{margin:4px 0}
-.sumtxt p{margin:0 0 8px}
-.foot{color:var(--mute);font-size:13px;margin-top:20px}
+.sumtxt p{margin:0 0 8px;color:#cfcfcf}
+.foot{color:var(--mute);font-size:12px;margin-top:18px}
 @media(prefers-reduced-motion:reduce){.evalbar .w{transition:none}}
 </style>
 </head>
@@ -93,21 +103,23 @@ ul.ls{margin:0;padding-left:18px}ul.ls li{margin:4px 0}
 <div class="app">
   <div class="boardcol">
     <div class="plr" id="ptop"></div>
-    <div class="bwrap"><div class="evalbar" id="evb"><div class="w" id="evw"></div><span class="top" id="evt"></span><span class="bot" id="evbt"></span></div><svg class="board" id="board" viewBox="0 0 800 800" role="img" aria-label="Шахматная доска"></svg></div>
+    <svg class="board" id="board" viewBox="0 0 800 800" role="img" aria-label="Шахматная доска"></svg>
     <div class="plr" id="pbot"></div>
+  </div>
+  <div class="evalbar" id="evb" aria-hidden="true"><div class="w" id="evw"></div><div class="mid"></div></div>
+  <div class="side">
+    <div class="ceval"><span class="sw" aria-hidden="true"></span><span class="big" id="cbig">0.0</span><span class="eng" id="ceng"></span></div>
+    <div class="pvline" id="pvl"></div>
+    <div class="moves" id="moves"></div>
     <div class="ctrl"><button id="bFirst" aria-label="В начало">⏮</button><button id="bPrev" aria-label="Назад">‹</button><button id="bNext" aria-label="Вперёд">›</button><button id="bLast" aria-label="В конец">⏭</button><button id="bFlip" aria-label="Перевернуть доску">⇅</button></div>
   </div>
-  <div class="side">
-    <div class="card"><h2>Точность</h2><div class="acc" id="acc"></div><table class="cnt" id="cnt"></table><div class="phases" id="phases"></div></div>
-    <div class="card coach" id="coach"></div>
-    <div class="card"><h2>Ходы</h2><div class="moves" id="moves"></div></div>
-  </div>
 </div>
-<div class="graphwrap"><h2>Оценка по ходу партии</h2><svg class="graph" id="graph"></svg></div>
+<div class="card graphwrap"><svg class="graph" id="graph"></svg></div>
 <div class="lower">
+  <div class="card"><h2>Точность</h2><div class="acc" id="acc"></div><table class="cnt" id="cnt"></table><div class="phases" id="phases"></div></div>
   <div class="card"><h2>Ключевые моменты</h2><div id="kms"></div></div>
-  <div class="card sumtxt" id="sum"><h2>Итог и что тренировать</h2></div>
 </div>
+<div class="card sumtxt" id="sum" style="margin-top:14px"><h2>Итог и что тренировать</h2></div>
 <div class="foot" id="foot"></div>
 </div>
 <script id="payload" type="application/json">__PAYLOAD__</script>
@@ -116,25 +128,30 @@ ul.ls{margin:0;padding-left:18px}ul.ls li{margin:4px 0}
 const P=JSON.parse(document.getElementById('payload').textContent);
 const D=P.data,N=P.notes||{},PIECES=P.pieces,plies=D.plies,H=D.headers;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const CLS={brilliant:['!!','Блестящий'],great:['!','Отличная находка'],best:['★','Лучший'],excellent:['✓','Отличный'],good:['✓','Хороший'],book:['📖','Теория'],forced:['→','Вынужденный'],inaccuracy:['?!','Неточность'],mistake:['?','Ошибка'],miss:['✕','Упущено'],blunder:['??','Зевок']};
-CLS.book[0]='Т';
+const CLS={brilliant:['!!','Блестящий'],great:['!','Отличная находка'],best:['★','Лучший'],excellent:['✓','Отличный'],good:['✓','Хороший'],book:['Т','Теория'],forced:['→','Вынужденный'],inaccuracy:['?!','Неточность'],mistake:['?','Ошибка'],miss:['✕','Упущено'],blunder:['??','Зевок']};
 const ORDER=['brilliant','great','best','excellent','good','book','inaccuracy','mistake','miss','blunder'];
+const MARK=['brilliant','great','inaccuracy','mistake','miss','blunder'];
 const ico=c=>`<span class="ico" style="background:var(--${c})" title="${CLS[c][1]}">${CLS[c][0]}</span>`;
+const FIG={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘'};
+const fig=s=>esc(s).replace(/^[KQRBN]/,m=>`<span class="fg">${FIG[m]}</span>`).replace(/=([QRBN])/,(m,p)=>`=<span class="fg">${FIG[p]}</span>`);
 const me=(N.me||'').toLowerCase();
 let flip=me&&(H.Black||'').toLowerCase()===me;
 let cur=0,line=null; // line: {ply, idx}
-const fmtEv=e=>e.mate!=null?(e.mate>0?'M':'-M')+Math.abs(e.mate):((e.cp>0?'+':'')+(e.cp/100).toFixed(1));
-const evCp=k=>k===0?(plies[0]?.before.cp??0):plies[k-1].after.cp;
+const fmtEv=e=>e.mate!=null?(e.mate>0?'#':'#-')+Math.abs(e.mate):((e.cp>0?'+':'')+(e.cp/100).toFixed(1));
 const evObj=k=>k===0?(plies[0]?.before??{cp:0}):plies[k-1].after;
 const mno=r=>Math.ceil(r.ply/2)+(r.white?'.':'…');
 const comment=r=>(N.comments||{})[r.ply];
 const sq=s=>({f:s.charCodeAt(0)-97,r:+s[1]-1});
+// SAN of the pv with lichess-style move numbers: "15.Bb3 Re8 16.Na3" (pv[0] is played at ply r.ply)
+const pvNo=(r,i)=>{const pl=r.ply+i;return pl%2===1?Math.ceil(pl/2)+'.':(i===0?Math.ceil(pl/2)+'…':'')};
+const pvLabels=r=>r.pv.map((p,i)=>pvNo(r,i)+p.san);
 
 // ---------- header
 const me_is_white=me&&(H.White||'').toLowerCase()===me;
 document.getElementById('ttl').textContent=N.title||`${H.White} — ${H.Black}`;
 document.getElementById('meta').textContent=[H.Opening,H.TimeControl&&('контроль '+H.TimeControl.replace('+',' + ')),H.Date&&H.Date.replace(/\./g,'-'),H.Result].filter(Boolean).join(' · ');
 document.getElementById('foot').textContent=`${D.engine}, глубина ${D.depth}. Точность — по формуле lichess (через вероятность выигрыша), значки — по потере шанса на победу. Источник: ${H.Site||''}`;
+document.getElementById('ceng').innerHTML=`${esc(D.engine||'Stockfish')} <b>NNUE</b><br>Глубина ${esc(D.depth)}`;
 
 // ---------- accuracy card
 const S=D.summary;
@@ -148,102 +165,111 @@ const PH={opening:'Дебют',middlegame:'Миттельшпиль',endgame:'Э
 document.getElementById('phases').innerHTML='<span class="h"></span><span class="h">Белые</span><span class="h">Чёрные</span>'+Object.keys(PH).filter(k=>S.white.phases[k]!=null||S.black.phases[k]!=null).map(k=>
   `<span class="h">${PH[k]}</span><span class="ph">${grade(S.white.phases[k])}${S.white.phases[k]??'—'}</span><span class="ph">${grade(S.black.phases[k])}${S.black.phases[k]??'—'}</span>`).join('');
 
-// ---------- board
+// ---------- board (grey brushed squares, lichess-like)
 const board=document.getElementById('board');
+const DEFS=`<defs><filter id="brush" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.35" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .9 -.25"/></filter>
+<marker id="ahG" markerWidth="4" markerHeight="4" refX="2.05" refY="2" orient="auto"><path d="M0,0V4L3,2Z" fill="#15781b"/></marker>
+<marker id="ahO" markerWidth="4" markerHeight="4" refX="2.05" refY="2" orient="auto"><path d="M0,0V4L3,2Z" fill="#003088"/></marker></defs>`;
 function parseFen(fen){const rows=fen.split(' ')[0].split('/');const m={};rows.forEach((row,ri)=>{let f=0;for(const ch of row){if(/\d/.test(ch))f+=+ch;else{m[String.fromCharCode(97+f)+(8-ri)]=ch;f++}}});return m}
 function xy(s){const {f,r}=sq(s);return flip?[(7-f)*100,r*100]:[f*100,(7-r)*100]}
-function arrow(from,to,color){const [x1,y1]=xy(from),[x2,y2]=xy(to);const ax=x1+50,ay=y1+50,bx=x2+50,by=y2+50;const a=Math.atan2(by-ay,bx-ax),L=Math.hypot(bx-ax,by-ay)-28;
-  const ex=ax+Math.cos(a)*L,ey=ay+Math.sin(a)*L;const hx=ax+Math.cos(a)*(L+26),hy=ay+Math.sin(a)*(L+26);
-  const p=(d,r)=>`${ex+Math.cos(a+d)*r},${ey+Math.sin(a+d)*r}`;
-  return `<g opacity=".85"><line x1="${ax}" y1="${ay}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="16" stroke-linecap="round"/><polygon points="${hx},${hy} ${p(Math.PI/2,22)} ${p(-Math.PI/2,22)}" fill="${color}"/></g>`}
+function arrow(from,to,id,color){const [x1,y1]=xy(from),[x2,y2]=xy(to);const ax=x1+50,ay=y1+50,bx=x2+50,by=y2+50;const a=Math.atan2(by-ay,bx-ax),L=Math.hypot(bx-ax,by-ay)-34;
+  const ex=ax+Math.cos(a)*L,ey=ay+Math.sin(a)*L;
+  return `<line x1="${ax}" y1="${ay}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="15" stroke-linecap="round" marker-end="url(#${id})" opacity=".8"/>`}
 function drawBoard(fen,last,cls,bestUci,extraArrow){
-  const pos=parseFen(fen);let s='';
+  const pos=parseFen(fen);let s=DEFS;
   for(let r=0;r<8;r++)for(let f=0;f<8;f++){const name=String.fromCharCode(97+f)+(r+1);const [x,y]=xy(name);
     s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${(f+r)%2?'var(--light)':'var(--dark)'}"/>`;}
-  if(last){for(const q of [last.slice(0,2),last.slice(2,4)]){const [x,y]=xy(q);s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${cls?`var(--${cls})`:'var(--hl)'}" opacity=".45"/>`}}
+  s+=`<rect width="800" height="800" filter="url(#brush)" opacity=".55" style="mix-blend-mode:multiply" pointer-events="none"/>`;
+  if(last){for(const q of [last.slice(0,2),last.slice(2,4)]){const [x,y]=xy(q);s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="var(--hl)"/>`}}
   for(let i=0;i<8;i++){const fx=flip?7-i:i,ry=flip?i:7-i;
-    s+=`<text x="${i*100+92}" y="794" font-size="16" font-weight="700" text-anchor="end" fill="${i%2?'var(--dark)':'var(--light)'}" style="fill:${(i+ (flip?1:0))%2?'#7a5b40':'#f3e6cc'}">${String.fromCharCode(97+fx)}</text>`;
-    s+=`<text x="5" y="${i*100+20}" font-size="16" font-weight="700" style="fill:${(i+(flip?1:0))%2?'#f3e6cc':'#7a5b40'}">${ry+1}</text>`}
+    s+=`<text x="${i*100+94}" y="795" font-size="15" font-weight="700" text-anchor="end" style="fill:${(i+(flip?1:0))%2?'#6d6d6d':'#ececec'}">${String.fromCharCode(97+fx)}</text>`;
+    s+=`<text x="794" y="${i*100+17}" font-size="15" font-weight="700" text-anchor="end" style="fill:${(i+(flip?1:0))%2?'#6d6d6d':'#ececec'}">${ry+1}</text>`}
   for(const [q,p] of Object.entries(pos)){const [x,y]=xy(q);s+=`<g transform="translate(${x+5},${y+5}) scale(2)">${PIECES[p]}</g>`}
-  if(bestUci)s+=arrow(bestUci.slice(0,2),bestUci.slice(2,4),'#5fa34a');
-  if(extraArrow)s+=arrow(extraArrow.slice(0,2),extraArrow.slice(2,4),'#e9a23b');
-  if(last&&cls&&CLS[cls]){const [x,y]=xy(last.slice(2,4));const cx=Math.min(x+92,778),cy=Math.max(y+8,22);
-    s+=`<circle cx="${cx}" cy="${cy}" r="19" fill="var(--${cls})" stroke="#fff" stroke-width="2.5"/><text x="${cx}" y="${cy+6}" font-size="${CLS[cls][0].length>1?16:19}" font-weight="800" fill="#fff" text-anchor="middle" font-family="Manrope,sans-serif">${CLS[cls][0]}</text>`}
+  if(bestUci)s+=arrow(bestUci.slice(0,2),bestUci.slice(2,4),'ahG','#15781b');
+  if(extraArrow)s+=arrow(extraArrow.slice(0,2),extraArrow.slice(2,4),'ahO','#003088');
+  if(last&&cls&&MARK.includes(cls)){const [x,y]=xy(last.slice(2,4));const cx=Math.min(x+90,780),cy=Math.max(y+10,20);
+    s+=`<circle cx="${cx}" cy="${cy}" r="20" fill="var(--${cls})" stroke="#fff" stroke-width="2.5" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))"/><text x="${cx}" y="${cy+6.5}" font-size="${CLS[cls][0].length>1?17:20}" font-weight="700" fill="#fff" text-anchor="middle" font-family="Noto Sans,sans-serif">${CLS[cls][0]}</text>`}
   board.innerHTML=s}
 
 // ---------- players & clocks
 function clockAt(white){let c=null;for(let k=cur;k>=1;k--){if(plies[k-1].white===white){c=plies[k-1].clock;break}}if(c==null){const tc=(H.TimeControl||'').split('+')[0];c=+tc||null}
   if(c==null)return'';const m=Math.floor(c/60),s=Math.floor(c%60);return m+':'+String(s).padStart(2,'0')}
-function players(){const w=`<span class="dot" style="background:#f4f1ea"></span>${esc(H.White)} <span class="el">${esc(H.WhiteElo||'')}</span><span class="clk">${clockAt(true)}</span>`;
-  const b=`<span class="dot" style="background:#141312"></span>${esc(H.Black)} <span class="el">${esc(H.BlackElo||'')}</span><span class="clk">${clockAt(false)}</span>`;
+function players(){const w=`<span class="dot" style="background:#f4f1ea"></span>${esc(H.White)}${me_is_white?' (ты)':''} <span class="el">${esc(H.WhiteElo||'')}</span><span class="clk">${clockAt(true)}</span>`;
+  const b=`<span class="dot" style="background:#141312"></span>${esc(H.Black)}${flip&&!me_is_white&&me?' (ты)':''} <span class="el">${esc(H.BlackElo||'')}</span><span class="clk">${clockAt(false)}</span>`;
   document.getElementById('ptop').innerHTML=flip?w:b;document.getElementById('pbot').innerHTML=flip?b:w}
 
-// ---------- eval bar
+// ---------- eval bar + engine header
+const evb=document.getElementById('evb');for(let i=1;i<8;i++)if(i!==4)evb.insertAdjacentHTML('beforeend',`<div class="tick" style="top:${i*12.5}%"></div>`);
 function evalBar(e){const cp=e.mate!=null?(e.mate>0?10000:-10000):e.cp;const wp=50+50*(2/(1+Math.exp(-0.00368208*cp))-1);
-  const wbar=document.getElementById('evw');const pct=Math.max(3,Math.min(97,wp));
-  const bar=document.getElementById('evb');bar.style.transform=flip?'rotate(180deg)':'';wbar.style.height=pct+'%';
-  const t=fmtEv(e).replace('+','');const top=document.getElementById('evt'),bot=document.getElementById('evbt');
-  top.style.transform=bot.style.transform=flip?'rotate(180deg)':'';
-  if(cp>=0){bot.textContent=t;top.textContent=''}else{top.textContent=t.replace('-','');bot.textContent=''}}
+  const pct=Math.max(2,Math.min(98,wp));evb.style.transform=flip?'rotate(180deg)':'';document.getElementById('evw').style.height=pct+'%';
+  document.getElementById('cbig').textContent=fmtEv(e)}
+function engineLine(){const el=document.getElementById('pvl');
+  // the engine's best continuation from the position on the board
+  const nx=line?null:plies[cur];
+  if(line){const r=plies[line.ply-1];el.innerHTML=`<b>${fmtEv(r.before)}</b>${esc(pvLabels(r).slice(line.idx+1).join(' '))||'—'}`;return}
+  if(nx&&nx.pv&&nx.pv.length){el.innerHTML=`<b>${fmtEv(nx.before)}</b>${esc(pvLabels(nx).join(' '))}`}else el.innerHTML=`<b>${fmtEv(evObj(cur))}</b>—`}
 
-// ---------- coach panel
-function coach(){const el=document.getElementById('coach');
-  if(line){const r=plies[line.ply-1];const st=r.pv.slice(0,line.idx+1).map(p=>p.san).join(' ');
-    el.innerHTML=`<div class="ch">Линия движка<span class="ev">${fmtEv(r.before)}</span></div><p class="ct">${esc(mno(r))} ${esc(st)}</p><button class="lnbtn" id="lnNext">Дальше ›</button> <button class="lnbtn" id="lnExit">Вернуться к партии</button>`;
-    document.getElementById('lnNext').onclick=()=>{if(line.idx<r.pv.length-1){line.idx++;render()}};
-    document.getElementById('lnExit').onclick=()=>{line=null;render()};return}
-  if(cur===0){el.innerHTML=`<div class="ch">Начало партии</div><p class="ct">${esc(N.intro||'Листай ходы стрелками ← → или кликай по ходам и по графику. Зелёная стрелка — ход, который предлагал движок.')}</p>`;return}
-  const r=plies[cur-1];const c=r.cls;const better=r.uci!==r.best_uci&&!['book','forced'].includes(c);
-  const auto={brilliant:'Жертва, которая работает.',great:'Единственный ход, который держит позицию.',best:'Ход движка.',excellent:'Почти не хуже лучшего.',good:'Нормальный ход, но было точнее.',book:'Теория дебюта.',forced:'Единственный легальный ход.',inaccuracy:'Неточность: часть преимущества ушла.',mistake:'Ошибка: позиция заметно ухудшилась.',miss:'Соперник ошибся, а шанс не использован.',blunder:'Зевок: оценка резко поменялась.'}[c];
-  const tags=r.tags.map(t=>t.startsWith('missed_mate')?`Был мат в ${t.split('_')[2]}`:t.startsWith('allows_mate')?`Допускает мат в ${t.split('_')[2]}`:t).map(t=>`<span class="tag">${esc(t)}</span>`).join('');
-  el.innerHTML=`<div class="ch">${ico(c)}<span>${esc(mno(r)+' '+r.san)} — ${CLS[c][1].toLowerCase()}</span><span class="ev">${fmtEv(r.after)}</span></div>
-   <p class="ct">${esc(comment(r)||auto)}</p>${tags?`<div class="tags">${tags}</div>`:''}
-   ${better?`<div class="bestline">Лучше: <b>${esc(r.best_san)}</b> (${fmtEv(r.before)}) — ${esc(r.pv.slice(0,6).map(p=>p.san).join(' '))}</div><button class="lnbtn" id="lnShow">Показать линию на доске</button>`:''}
-   ${r.spent!=null?`<div class="bestline">Думал ${r.spent} с</div>`:''}`;
-  const b=document.getElementById('lnShow');if(b)b.onclick=()=>{line={ply:r.ply,idx:0};render()}}
-
-// ---------- move list
+// ---------- move list with inline comment blocks
+const LBL={inaccuracy:'Неточность',mistake:'Ошибка',blunder:'Зевок',miss:'Упущено',brilliant:'Блестящий ход',great:'Отличная находка'};
+function block(r){const c=r.cls,txt=comment(r),better=r.uci!==r.best_uci&&!['book','forced','best','excellent','brilliant','great'].includes(c);
+  const marked=MARK.includes(c);if(!txt&&!marked)return'';
+  const tags=r.tags.map(t=>t.startsWith('missed_mate')?`был мат в ${t.split('_')[2]}`:t.startsWith('allows_mate')?`допускает мат в ${t.split('_')[2]}`:null).filter(Boolean);
+  const head=marked?`<span class="h" style="color:var(--${c})">${LBL[c]}.</span>${better?` Лучше было ${fig(r.best_san)}.`:''}${tags.length?' '+esc(tags.join(', '))+'.':''}`:'';
+  const chips=better?`<div class="chips">${r.pv.map((p,i)=>`<button class="chip" data-p="${r.ply}" data-i="${i}">${pvNo(r,i)}${fig(p.san)}</button>`).join('')}</div>`:'';
+  return `<div class="cm" style="border-left-color:${marked?`var(--${c})`:'var(--mute)'}">${head}${txt?`<p>${esc(txt)}</p>`:''}${chips}</div>`}
 const mvBox=document.getElementById('moves');
-mvBox.innerHTML=plies.map((r,i)=>(r.white?`<span class="no">${Math.ceil(r.ply/2)}.</span>`:'')+
-  (!r.white&&i===0?'<span class="no">1.</span><span></span>':'')+
-  `<button class="mv" data-k="${r.ply}" id="mv${r.ply}">${['best','excellent','good','book','forced'].includes(r.cls)?'':ico(r.cls)}${esc(r.san)}${r.spent>=15?`<span class="sp">${Math.round(r.spent)}с</span>`:''}</button>`).join('');
-mvBox.addEventListener('click',e=>{const b=e.target.closest('.mv');if(b)go(+b.dataset.k)});
+function cell(r){if(!r)return '<span></span>';const g=MARK.includes(r.cls)&&r.cls!=='miss'?`<span class="gl">${CLS[r.cls][0]}</span>`:'';
+  const col=MARK.includes(r.cls)?` style="color:var(--${r.cls})"`:'';
+  return `<button class="mv" data-k="${r.ply}" id="mv${r.ply}"><span${col}>${fig(r.san)}${g}</span><span class="ev">${fmtEv(r.after)}</span></button>`}
+let html=N.intro?`<div class="intro">${esc(N.intro)}</div>`:'';
+for(let i=0;i<plies.length;){const w=plies[i].white?plies[i]:null;const b=w?plies[i+1]:plies[i];const n=Math.ceil((w||b).ply/2);
+  if(w&&block(w)){html+=`<div class="mrow"><span class="no">${n}</span>${cell(w)}<span class="mv dots">…</span></div>${block(w)}`;
+    if(b)html+=`<div class="mrow"><span class="no">${n}</span><span class="mv dots">…</span>${cell(b)}</div>${block(b)}`}
+  else{html+=`<div class="mrow"><span class="no">${n}</span>${w?cell(w):'<span class="mv dots">…</span>'}${cell(b&&!b.white?b:null)}</div>`+(b&&!b.white?block(b):'')}
+  i+=w?(b&&!b.white?2:1):1}
+html+=`<div class="intro" style="border-top:1px solid var(--line);border-bottom:0;text-align:center">${esc(H.Result||'')}${H.Termination?' · '+esc(H.Termination):''}</div>`;
+mvBox.innerHTML=html;
+mvBox.addEventListener('click',e=>{const ch=e.target.closest('.chip');if(ch){line={ply:+ch.dataset.p,idx:+ch.dataset.i};cur=line.ply-1;render();return}
+  const b=e.target.closest('.mv');if(b&&b.dataset.k)go(+b.dataset.k)});
 
 // ---------- graph
 const g=document.getElementById('graph');
 function drawGraph(){const W=g.clientWidth||600,Hh=150,n=plies.length;const x=k=>k/n*W;
   const y=k=>{const e=evObj(k);const cp=e.mate!=null?(e.mate>0?1000:-1000):Math.max(-1000,Math.min(1000,e.cp));const wp=50+50*(2/(1+Math.exp(-0.00368208*cp))-1);return Hh-wp/100*Hh};
-  let pts=`0,${Hh} `;for(let k=0;k<=n;k++)pts+=`${x(k)},${y(k)} `;pts+=`${W},${Hh}`;
-  let s=`<rect width="${W}" height="${Hh}" fill="#141312"/><polygon points="${pts}" fill="#efebe3"/><line x1="0" x2="${W}" y1="${Hh/2}" y2="${Hh/2}" stroke="#888" stroke-dasharray="3 4"/>`;
-  s+=`<line id="gcur" x1="${x(cur)}" x2="${x(cur)}" y1="0" y2="${Hh}" stroke="var(--acc)" stroke-width="2"/>`;
-  plies.forEach((r,i)=>{if(['brilliant','great','inaccuracy','mistake','miss','blunder'].includes(r.cls))s+=`<circle cx="${x(i+1)}" cy="${y(i+1)}" r="5" fill="var(--${r.cls})" stroke="#000"/>`});
+  let pts=`0,${Hh/2} `;for(let k=0;k<=n;k++)pts+=`${x(k)},${y(k)} `;pts+=`${W},${Hh/2}`;
+  let s=`<rect width="${W}" height="${Hh}" fill="#1e1c1a"/><polygon points="${pts}" fill="rgba(255,255,255,.35)"/><polyline points="${pts.split(' ').slice(1,-2).join(' ')}" fill="none" stroke="#d85000" stroke-width="1.5"/><line x1="0" x2="${W}" y1="${Hh/2}" y2="${Hh/2}" stroke="#666"/>`;
+  s+=`<line id="gcur" x1="${x(cur)}" x2="${x(cur)}" y1="0" y2="${Hh}" stroke="#d85000" stroke-width="1.5"/>`;
+  plies.forEach((r,i)=>{if(MARK.includes(r.cls))s+=`<circle cx="${x(i+1)}" cy="${y(i+1)}" r="4.5" fill="var(--${r.cls})" stroke="#000"/>`});
   g.setAttribute('viewBox',`0 0 ${W} ${Hh}`);g.innerHTML=s}
 const gro=new ResizeObserver(drawGraph);gro.observe(g);
 g.addEventListener('click',e=>{const rc=g.getBoundingClientRect();go(Math.round((e.clientX-rc.left)/rc.width*plies.length))});
 
 // ---------- key moments + summary
 const kms=(N.moments&&N.moments.length?N.moments:plies.filter(r=>['brilliant','great','mistake','miss','blunder'].includes(r.cls)).map(r=>({ply:r.ply})));
-document.getElementById('kms').innerHTML=kms.map(m=>{const r=plies[m.ply-1];return `<button class="km" data-k="${m.ply}">${ico(r.cls)}<b>${esc(mno(r)+' '+r.san)}${m.title?' — '+esc(m.title):''}</b><span>${esc(m.text||comment(r)||CLS[r.cls][1])}</span></button>`}).join('');
+document.getElementById('kms').innerHTML=kms.map(m=>{const r=plies[m.ply-1];return `<button class="km" data-k="${m.ply}">${ico(r.cls)}<b>${esc(mno(r))} ${fig(r.san)}${m.title?' — '+esc(m.title):''}</b><span>${esc(m.text||comment(r)||CLS[r.cls][1])}</span></button>`}).join('');
 document.getElementById('kms').addEventListener('click',e=>{const b=e.target.closest('.km');if(b){go(+b.dataset.k);window.scrollTo({top:0,behavior:'smooth'})}});
 const sum=document.getElementById('sum');
 sum.innerHTML+= (N.summary||[]).map(p=>`<p>${esc(p)}</p>`).join('')+(N.lessons&&N.lessons.length?`<ul class="ls">${N.lessons.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:'');
 
 // ---------- render & nav
 function render(){players();
-  if(line){const r=plies[line.ply-1];const p=r.pv[line.idx];const nx=r.pv[line.idx+1];drawBoard(p.fen,p.uci,null,null,nx?nx.uci:null);evalBar(r.before)}
+  document.querySelectorAll('.mv.on,.chip.on').forEach(b=>b.classList.remove('on'));
+  if(line){const r=plies[line.ply-1];const p=r.pv[line.idx];const nx=r.pv[line.idx+1];drawBoard(p.fen,p.uci,null,null,nx?nx.uci:null);evalBar(r.before);
+    const c=mvBox.querySelector(`.chip[data-p="${line.ply}"][data-i="${line.idx}"]`);if(c)c.classList.add('on')}
   else{const r=cur?plies[cur-1]:null;
     const showBest=r&&r.uci!==r.best_uci&&!['book','forced','best','excellent'].includes(r.cls);
     drawBoard(r?r.fen:D.start_fen,r?r.uci:null,r?r.cls:null,showBest?r.best_uci:null);
-    evalBar(evObj(cur))}
-  coach();document.querySelectorAll('.mv.on').forEach(b=>b.classList.remove('on'));
-  const b=document.getElementById('mv'+cur);if(b){b.classList.add('on');const t=b.offsetTop-mvBox.offsetTop;if(t<mvBox.scrollTop||t>mvBox.scrollTop+mvBox.clientHeight-30)mvBox.scrollTop=t-120}
-  const gl=document.getElementById('gcur');if(gl){const W=g.clientWidth||600;const X=cur/plies.length*W;gl.setAttribute('x1',X);gl.setAttribute('x2',X)}
-  try{location.hash!=='#m'+cur&&history.replaceState(null,'','#m'+cur)}catch(e){}}
+    evalBar(evObj(cur));
+    const b=document.getElementById('mv'+cur);if(b){b.classList.add('on');const t=b.offsetTop-mvBox.offsetTop;if(t<mvBox.scrollTop+20||t>mvBox.scrollTop+mvBox.clientHeight-60)mvBox.scrollTop=t-mvBox.clientHeight/3}}
+  engineLine();
+  const gl=document.getElementById('gcur');if(gl){const W=g.clientWidth||600;const X=(line?line.ply-1:cur)/plies.length*W;gl.setAttribute('x1',X);gl.setAttribute('x2',X)}
+  try{!line&&location.hash!=='#m'+cur&&history.replaceState(null,'','#m'+cur)}catch(e){}}
 function go(k){line=null;cur=Math.max(0,Math.min(plies.length,k));render()}
-document.getElementById('bFirst').onclick=()=>go(0);document.getElementById('bPrev').onclick=()=>line?(line.idx>0?(line.idx--,render()):(line=null,render())):go(cur-1);
-document.getElementById('bNext').onclick=()=>line?(line.idx<plies[line.ply-1].pv.length-1&&(line.idx++,render())):go(cur+1);
+function next(){if(line){const r=plies[line.ply-1];if(line.idx<r.pv.length-1){line.idx++;render()}}else go(cur+1)}
+function prev(){if(line){if(line.idx>0){line.idx--;render()}else{const k=line.ply;line=null;go(k)}}else go(cur-1)}
+document.getElementById('bFirst').onclick=()=>go(0);document.getElementById('bPrev').onclick=prev;document.getElementById('bNext').onclick=next;
 document.getElementById('bLast').onclick=()=>go(plies.length);document.getElementById('bFlip').onclick=()=>{flip=!flip;render()};
-document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){document.getElementById('bNext').click();e.preventDefault()}else if(e.key==='ArrowLeft'){document.getElementById('bPrev').click();e.preventDefault()}else if(e.key==='Home')go(0);else if(e.key==='End')go(plies.length)});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){next();e.preventDefault()}else if(e.key==='ArrowLeft'){prev();e.preventDefault()}else if(e.key==='Home')go(0);else if(e.key==='End')go(plies.length);else if(e.key==='Escape'&&line){const k=line.ply;line=null;go(k)}});
 const h0=/^#m(\d+)$/.exec(location.hash);
 go(h0?+h0[1]:(N.start_ply||0));
 }
