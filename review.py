@@ -59,7 +59,7 @@ def decided(sc):
 def analyze(pgn_path, out_dir, depth, quick=10):
     """Two passes: every position at `quick` depth, then `depth` only where it matters
     (the game is not decided yet, or the eval swings around this position)."""
-    m = re.match(r"(?:https?://)?(?:www\.)?lichess\.org/(?:game/export/)?([A-Za-z0-9]{8})", pgn_path)
+    m = re.match(r"(?:https?://)?(?:www\.)?lichess\.org/(?:game/(?:export/)?)?([A-Za-z0-9]{8})", pgn_path)
     if m and not os.path.exists(pgn_path):
         import urllib.request
         req = urllib.request.Request(f"https://lichess.org/game/export/{m.group(1)}?clocks=true&evals=false&literate=false",
