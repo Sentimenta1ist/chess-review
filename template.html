@@ -130,6 +130,7 @@ h1{font-size:15px;margin:0 0 10px;font-weight:600;color:var(--mute)}
 {
 const P=JSON.parse(document.getElementById('payload').textContent);
 const D=P.data,N=P.notes||{},PIECES=P.pieces,BOARD=P.board,plies=D.plies,H=D.headers;
+for(const k of['summary','lessons'])if(typeof N[k]==='string')N[k]=N[k].split(/\n+/).filter(Boolean);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CLS={brilliant:['!!','Блестящий'],great:['!','Замечательный'],best:['★','Лучший'],excellent:['✓','Отличный'],good:['✓','Неплохой'],book:['Т','Теоретический'],forced:['→','Вынужденный'],inaccuracy:['?!','Неточность'],mistake:['?','Ошибка'],miss:['✕','Упущенный шанс'],blunder:['??','Зевок']};
