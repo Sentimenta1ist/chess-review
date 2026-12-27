@@ -9,7 +9,36 @@ import base64, threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import chess, chess.engine, chess.pgn, chess.svg
 
-ENGINE = os.environ.get("STOCKFISH") or shutil.which("stockfish") or "/usr/games/stockfish"
+HERE = os.path.dirname(os.path.abspath(__file__))
+WASM = os.path.join(HERE, "engine", "stockfish-19-lite-single.js")  # only in the packaged skill (skill/build_skill.py)
+
+
+def find_engine():
+    """(command, is_wasm): native Stockfish if there is one, else the bundled WASM build run by node."""
+    native = os.environ.get("STOCKFISH") or shutil.which("stockfish")
+    if not native and os.path.exists("/usr/games/stockfish"):
+        native = "/usr/games/stockfish"
+    if native:
+        return native, False
+    if os.path.exists(WASM) and shutil.which("node"):
+        return [shutil.which("node"), WASM], True
+    sys.exit("No engine: install stockfish (brew / apt-get install -y stockfish) or node for the bundled WASM build")
+
+
+def cores():
+    """CPUs this process may really use: containers often report the host's count."""
+    if os.environ.get("REVIEW_CORES"):
+        return int(os.environ["REVIEW_CORES"])
+    n = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    try:
+        quota, period = open("/sys/fs/cgroup/cpu.max").read().split()
+        if quota != "max":
+            n = min(n, max(1, round(int(quota) / int(period))))
+    except (OSError, ValueError):
+        pass
+    return max(1, n)
+
+
 VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
 
 
@@ -56,22 +85,27 @@ def decided(sc):
     return sc["mate"] is not None or abs(sc["cp"]) > DECIDED_CP
 
 
-def analyze(pgn_path, out_dir, depth, quick=10):
+def analyze(pgn_path, out_dir, depth, quick=10, budget=25):
     """Two passes: every position at `quick` depth, then `depth` only where it matters
-    (the game is not decided yet, or the eval swings around this position)."""
+    (the game is not decided yet, or the eval swings around this position).
+    `budget`: rough cap in seconds for the deep pass, shared between its positions."""
     m = re.match(r"(?:https?://)?(?:www\.)?lichess\.org/(?:game/(?:export/)?)?([A-Za-z0-9]{8})", pgn_path)
     if m and not os.path.exists(pgn_path):
         import urllib.request
         req = urllib.request.Request(f"https://lichess.org/game/export/{m.group(1)}?clocks=true&evals=false&literate=false",
                                      headers={"Accept": "application/x-chess-pgn", "User-Agent": "chess-review"})
-        pgn_text = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+        try:
+            pgn_text = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
+        except OSError as e:
+            sys.exit(f"NO_NETWORK: lichess.org is not reachable from here ({e}). Pass the PGN as a file instead.")
         os.makedirs(out_dir, exist_ok=True)
         pgn_path = os.path.join(out_dir, "game.pgn")
         open(pgn_path, "w", encoding="utf-8").write(pgn_text)
-    game = chess.pgn.read_game(open(pgn_path, encoding="utf-8"))
+    game = chess.pgn.read_game(open(pgn_path, encoding="utf-8-sig"))
+    nodes = list(game.mainline()) if game else []
+    if not nodes:
+        sys.exit("BAD_PGN: no moves found in the PGN")
     h = game.headers
-
-    nodes = list(game.mainline())
     boards = [game.board()]
     for node in nodes:
         b = boards[-1].copy()
@@ -81,30 +115,33 @@ def analyze(pgn_path, out_dir, depth, quick=10):
 
     # positions are independent: a pool of small engines (2 threads each) beats one engine on all cores
     # at these short depths, where search threads mostly get in each other's way
-    workers = max(1, (os.cpu_count() or 2) // 2)
+    cmd, wasm = find_engine()
+    n_cores = cores()
+    threads = 1 if wasm or n_cores < 4 else 2
+    workers = max(1, n_cores // threads)
     local = threading.local()
     engines = []
     lock = threading.Lock()
 
     def engine():
         if not hasattr(local, "eng"):
-            e = chess.engine.SimpleEngine.popen_uci(ENGINE)
-            e.configure({"Threads": 2, "Hash": 128})
+            e = chess.engine.SimpleEngine.popen_uci(cmd)
+            e.configure({"Hash": 32} if wasm else {"Threads": threads, "Hash": 128})
             local.eng = e
             with lock:
                 engines.append(e)
         return local.eng
 
-    def run(k, d):
+    def run(k, d, limit=4):
         if boards[k].is_game_over():
             return
-        infos[k] = engine().analyse(boards[k], chess.engine.Limit(depth=d, time=4), multipv=2)
+        infos[k] = engine().analyse(boards[k], chess.engine.Limit(depth=d, time=limit), multipv=2)
         used[k] = d
 
-    def run_all(ks, d, label):
+    def run_all(ks, d, label, limit=4):
         done = 0
         with ThreadPoolExecutor(workers) as pool:
-            for _ in as_completed([pool.submit(run, k, d) for k in ks]):
+            for _ in as_completed([pool.submit(run, k, d, limit) for k in ks]):
                 done += 1
                 print(f"\r{label} {done}/{len(ks)}   ", end="", file=sys.stderr, flush=True)
 
@@ -118,7 +155,7 @@ def analyze(pgn_path, out_dir, depth, quick=10):
         swing = any(0 <= j < len(boards) and wpw[j] is not None and abs(wpw[j] - wpw[k]) >= SWING for j in (k - 1, k + 1))
         if not decided(sc[k]) or swing:
             deep.append(k)
-    run_all(deep, depth, "deep")
+    run_all(deep, depth, "deep", max(0.2, min(4, budget * workers / max(1, len(deep)))))
     for e in engines:
         e.quit()
 
@@ -286,7 +323,9 @@ def summarize(plies):
 
 
 def print_summary(data):
-    s = data["summary"]
+    s, h, plies = data["summary"], data["headers"], data["plies"]
+    print(" | ".join(f"{k}: {h[k]}" for k in ("White", "WhiteElo", "Black", "BlackElo", "Result", "Termination", "TimeControl", "Opening", "Date") if h.get(k)))
+    print(f'last ply {len(plies)}: {plies[-1]["san"]}{" (mate)" if plies[-1].get("mate_now") else ""}, eval {plies[-1]["after"]["cp"]/100:+.2f}')
     for side in ("white", "black"):
         print(side, s[side])
     skipped = 0
@@ -298,8 +337,12 @@ def print_summary(data):
                 continue
             mn = (r["ply"] + 1) // 2
             dots = "." if r["white"] else "..."
-            print(f'{mn}{dots}{r["san"]:7} {r["cls"]:10} {r["before"]["cp"]/100:+.2f}->{r["after"]["cp"]/100:+.2f} '
-                  f'best {r["best_san"]:6} {" ".join(p["san"] for p in r["pv"][:5])} {r["tags"]}')
+            # the engine's answer to the move that was played: shows what is wrong with it
+            nxt = plies[r["ply"]]["pv"][:4] if r["ply"] < len(plies) and r["uci"] != r["best_uci"] else []
+            reply = " | reply " + " ".join(p["san"] for p in nxt) if nxt else ""
+            spent = f' | {r["spent"]:.0f}s' if r.get("spent") is not None else ""
+            print(f'[ply {r["ply"]}] {mn}{dots}{r["san"]:7} {r["cls"]:10} {r["before"]["cp"]/100:+.2f}->{r["after"]["cp"]/100:+.2f} '
+                  f'best {r["best_san"]:6} {" ".join(p["san"] for p in r["pv"][:5])}{reply}{spent} {" ".join(r["tags"])}')
     if skipped:
         print(f"({skipped} marked moves in already decided positions left out)")
     if "deep_positions" in data:
@@ -346,12 +389,12 @@ def build(out_dir):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("analyze"); a.add_argument("pgn"); a.add_argument("out"); a.add_argument("--depth", type=int, default=16); a.add_argument("--quick", type=int, default=10)
+    a = sub.add_parser("analyze"); a.add_argument("pgn"); a.add_argument("out"); a.add_argument("--depth", type=int, default=16); a.add_argument("--quick", type=int, default=10); a.add_argument("--budget", type=float, default=25)
     b = sub.add_parser("build"); b.add_argument("out")
     c = sub.add_parser("reclass"); c.add_argument("out")
     args = ap.parse_args()
     if args.cmd == "analyze":
-        analyze(args.pgn, args.out, args.depth, args.quick)
+        analyze(args.pgn, args.out, args.depth, args.quick, args.budget)
     elif args.cmd == "reclass":
         reclass(args.out)
     else:

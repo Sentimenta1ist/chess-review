@@ -29,7 +29,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .evalbar .w{position:absolute;left:0;right:0;bottom:0;background:#fff;transition:height .35s}
 .evalbar span{position:absolute;left:0;right:0;text-align:center;font-size:11px;font-weight:800;padding:4px 0}
 .evalbar .top{top:0;color:#fff}.evalbar .bot{bottom:0;color:#403d39}
-svg.board{width:100%;height:auto;display:block;border-radius:3px;user-select:none;touch-action:manipulation}
+svg.board{width:100%;height:auto;display:block;border-radius:3px;user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .side{display:flex;flex-direction:column;background:var(--panel);border-radius:8px;overflow:hidden;height:80vh;min-height:520px}
 @media(min-width:901px){.side{height:0;min-height:100%}}
 .shead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:800;font-size:17px}
@@ -98,6 +98,43 @@ ul.ls{margin:0;padding-left:18px;font-size:14px;color:#d6d3ce}ul.ls li{margin:4p
 .go:hover{background:var(--green2)}
 .foot{color:var(--mute);font-size:12px;margin-top:14px}
 h1{font-size:15px;margin:0 0 10px;font-weight:600;color:var(--mute)}
+/* phone, portrait: the report alone first; the review is one screen — board, comment, move strip, one row of buttons */
+@media(max-width:900px) and (min-height:501px){
+.wrap{padding:8px 8px 16px}
+.side{height:auto;min-height:0;overflow:visible}
+body[data-mode=overview] .boardcol{display:none}
+body[data-mode=overview] .shead{display:none}
+.sbody{overflow:visible}
+.go{position:sticky;bottom:12px;z-index:2}
+.km{padding:10px 6px}
+body[data-mode=review] :is(#meta,.foot,.mini,#bFirst,#bLast,.coach .face){display:none}
+body[data-mode=review] .wrap{padding:0 8px 8px}
+body[data-mode=review] .app{height:calc(100dvh - 8px);min-height:560px;gap:6px;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:auto auto minmax(84px,1fr) auto auto}
+body[data-mode=review] :is(.side,#review,.btns,.ctrl){display:contents}
+body[data-mode=review] :is(.shead,.boardcol,.coach,.moves){grid-column:1/-1}
+.shead{order:1;padding:2px 0;font-size:15px}
+.boardcol{order:2;gap:3px;width:min(100%,max(280px,calc(100dvh - 300px)));margin:0 auto}
+.plr{font-size:14px;gap:8px}.plr .ava{width:24px;height:24px;font-size:16px}
+.plr .clk{font-size:15px;padding:2px 10px;min-width:70px}
+.bwrap{grid-template-columns:14px minmax(0,1fr);gap:5px}.evalbar span{font-size:8px;padding:3px 0}
+#review .coach{order:3;padding:0;overflow:auto;align-items:stretch}
+#review .bubble{overflow:auto;padding:8px 12px}#review .bubble::before{display:none}
+#review .moves{order:4;display:flex;overflow:auto hidden;min-height:0;padding:0;scrollbar-width:none}
+#review .mrow{display:flex;flex:none;background:none}.mrow .no{font-size:13px}
+#review .mv{min-height:36px;padding:4px 7px;white-space:nowrap}
+#review :is(.btns,.ctrl) button{min-height:48px;font-size:12px;padding:0 2px;order:5}
+#review .ctrl button{font-size:26px}
+#review #bPrevK{order:5}#review #bPrev{order:6}#review #bBest{order:7}#review #bNext{order:8}#review #bNextK{order:9}
+}
+/* phone, landscape: board on the left, comment and moves on the right */
+@media(max-width:950px) and (max-height:500px){
+.wrap{padding:4px 8px}#meta,.foot,.mini,.coach .face{display:none}
+.app{grid-template-columns:calc(100dvh - 60px) minmax(0,1fr);gap:8px}
+.side{height:calc(100dvh - 8px);min-height:0}.shead{padding:0 8px}
+.plr{font-size:12px;padding:0}.plr .ava{width:20px;height:20px;font-size:14px}.plr .clk{font-size:13px;padding:0 8px;min-width:60px}
+.bwrap{grid-template-columns:12px minmax(0,1fr);gap:4px}.evalbar span{font-size:8px}
+.moves{min-height:36px}#review .coach{padding:6px;max-height:45%;overflow:auto}.btns,.ctrl{padding:4px 6px}.btns button,.ctrl button{min-height:36px}
+}
 @media(prefers-reduced-motion:reduce){.evalbar .w{transition:none}}
 </style>
 </head>
@@ -150,8 +187,9 @@ const comment=r=>(N.comments||{})[r.ply];
 const sq=s=>({f:s.charCodeAt(0)-97,r:+s[1]-1});
 const pvNo=(r,i)=>{const pl=r.ply+i;return pl%2===1?Math.ceil(pl/2)+'.':(i===0?Math.ceil(pl/2)+'…':'')};
 const wp=e=>{const cp=e.mate!=null?(e.mate>0?1000:-1000):Math.max(-1000,Math.min(1000,e.cp));return 50+50*(2/(1+Math.exp(-0.00368208*cp))-1)};
-// key moments: notes.moments, else every marked move
-const KM=(N.moments&&N.moments.length?N.moments.map(m=>m.ply):plies.filter(r=>MARK.includes(r.cls)).map(r=>r.ply)).sort((a,b)=>a-b);
+// key moments: notes.moments, else every marked move while the game was still open
+const over=e=>e.mate!=null||Math.abs(e.cp)>500;
+const KM=(N.moments&&N.moments.length?N.moments.map(m=>m.ply):plies.filter(r=>MARK.includes(r.cls)&&!(over(r.before)&&over(r.after)&&(r.before.cp>0)===(r.after.cp>0))).map(r=>r.ply)).sort((a,b)=>a-b);
 
 $('meta').textContent=[`${H.White} — ${H.Black}`,H.Opening,H.TimeControl&&H.TimeControl.replace('+',' + '),H.Date&&H.Date.replace(/\./g,'-'),H.Result].filter(Boolean).join(' · ');
 $('foot').textContent=`${D.engine}, глубина ${D.depth}. Точность — по формуле lichess, значки — по потере шанса на победу. ${H.Site||''}`;
@@ -251,7 +289,7 @@ function bubble(){const el=$('bub');
    <p>${esc(comment(r)||AUTO[c])}${tags?' '+esc(tags):''}</p>${better?`<div class="bl">Лучше: <b>${fig(r.best_san)}</b></div>`:''}`}
 
 // ---------- render & nav
-function render(){players();
+function render(){document.body.dataset.mode=mode;players();
   if(line){const r=plies[line.ply-1],p=r.pv[line.idx],nx=r.pv[line.idx+1];drawBoard(p.fen,p.uci,null,null,nx?nx.uci:null);evalBar(r.before)}
   else{const r=cur?plies[cur-1]:null;const showBest=mode==='review'&&r&&r.uci!==r.best_uci&&!['book','forced','best','excellent'].includes(r.cls);
     drawBoard(r?r.fen:D.start_fen,r?r.uci:null,mode==='review'&&r?r.cls:null,showBest?r.best_uci:null);evalBar(evObj(cur))}
@@ -260,11 +298,11 @@ function render(){players();
   const r=cur?plies[cur-1]:null;$('bBest').disabled=!line&&!(r&&r.pv&&r.pv.length&&r.uci!==r.best_uci);
   $('bPrevK').disabled=!KM.some(p=>p<cur);$('bNextK').disabled=!KM.some(p=>p>cur);
   mvBox.querySelectorAll('.mv.on').forEach(b=>b.classList.remove('on'));
-  const b=$('mv'+cur);if(b){b.classList.add('on');const t=b.offsetTop-mvBox.offsetTop;if(t<mvBox.scrollTop+10||t>mvBox.scrollTop+mvBox.clientHeight-40)mvBox.scrollTop=t-mvBox.clientHeight/2}
+  const b=$('mv'+cur);if(b){b.classList.add('on');const t=b.offsetTop-mvBox.offsetTop;if(t<mvBox.scrollTop+10||t>mvBox.scrollTop+mvBox.clientHeight-40)mvBox.scrollTop=t-mvBox.clientHeight/2;mvBox.scrollLeft=b.offsetLeft-mvBox.offsetLeft-(mvBox.clientWidth-b.offsetWidth)/2}
   graph(g2,56);
   try{location.hash!=='#m'+cur&&history.replaceState(null,'','#m'+cur)}catch(e){}}
 function go(k){line=null;cur=Math.max(0,Math.min(plies.length,k));render()}
-function openReview(k){mode='review';$('overview').hidden=true;$('review').hidden=false;$('back').hidden=false;$('stitle').textContent='Разбор';go(k)}
+function openReview(k){mode='review';$('overview').hidden=true;$('review').hidden=false;$('back').hidden=false;$('stitle').textContent='Разбор';go(k);scrollTo(0,0)}
 function openOverview(){mode='overview';line=null;$('overview').hidden=false;$('review').hidden=true;$('back').hidden=true;$('stitle').textContent='Отчёт о партии';try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}render()}
 function next(){if(line){if(line.idx<plies[line.ply-1].pv.length-1){line.idx++;render()}}else go(cur+1)}
 function prev(){if(line){if(line.idx>0){line.idx--;render()}else{line=null;render()}}else go(cur-1)}
@@ -274,6 +312,10 @@ $('bBest').onclick=()=>{if(line){line=null;render()}else{const r=plies[cur-1];if
 $('bNextK').onclick=()=>{const k=KM.find(p=>p>cur);if(k)go(k)};
 $('bPrevK').onclick=()=>{const k=[...KM].reverse().find(p=>p<cur);if(k)go(k)};
 document.addEventListener('keydown',e=>{if(mode!=='review')return;if(e.key==='ArrowRight'){next();e.preventDefault()}else if(e.key==='ArrowLeft'){prev();e.preventDefault()}else if(e.key==='Home')go(0);else if(e.key==='End')go(plies.length);else if(e.key==='Escape'){line?(line=null,render()):openOverview()}});
+// swipe on the board: left = next move, right = previous
+let tx=null,ty=0;
+board.addEventListener('touchstart',e=>{tx=e.touches.length===1?e.touches[0].clientX:null;ty=e.touches[0].clientY},{passive:true});
+board.addEventListener('touchend',e=>{if(tx==null||mode!=='review')return;const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;if(Math.abs(dx)>35&&Math.abs(dx)>1.5*Math.abs(dy))dx<0?next():prev()},{passive:true});
 overview();
 const h0=/^#m(\d+)$/.exec(location.hash);
 if(h0)openReview(+h0[1]);else{cur=plies.length;render()}

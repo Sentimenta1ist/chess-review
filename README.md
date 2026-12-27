@@ -48,6 +48,13 @@ python3 app/build_app.py [examples/fried-liver]   # -> app/index.html (pieces + 
 ```
 Published as a claude.ai artifact; republish `app/index.html` after changes and keep `capabilities: {sample: {}}` declared.
 
+## claude.ai skill
+`skill/` packages the review as a skill for claude.ai, no Claude Code or installs needed: Stockfish.js (WASM, run by node) and python-chess are bundled.
+```bash
+python3 skill/build_skill.py    # -> out/chess-review.zip, upload it to claude.ai
+```
+In a Linux container without network a 37-move game takes ~16 s on 1 core, ~10 s on 2, ~6 s on 4. `--budget` caps the deep pass, `REVIEW_CORES` overrides the detected core count.
+
 ## Credits
 Pieces: lichess "merida" set by Armando Hernandez Marroquin, GPLv2+. Board texture: lichess "metal" board by the lila authors, AGPLv3+ (github.com/lichess-org/lila, COPYING.md). Both live in `assets/` and are embedded into `report.html`.
 
